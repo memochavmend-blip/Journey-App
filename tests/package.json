@@ -1,0 +1,12 @@
+{
+  "name": "denha-pruebas",
+  "version": "1.0.0",
+  "description": "Pruebas de Denha en jsdom",
+  "scripts": {
+    "test": "node v91.js && node v92.js && node v93.js"
+  },
+  "devDependencies": {
+    "jsdom": "^24.1.3"
+  },
+  "private": true
+}
