@@ -4,7 +4,7 @@
    Al desplegar una versión nueva: subir VERSION (cambia los bytes del archivo) para que el navegador
    detecte el SW nuevo, limpie la caché vieja y (con la recarga del cliente) entregue el HTML nuevo. */
 
-const VERSION = "denha-v9-2";
+const VERSION = "denha-v9-3";
 const SHELL = ["./", "./index.html"];
 // Tipografía de Denha: se guarda aparte para que un archivo faltante no impida guardar la app.
 const EXTRA = ["./denha-serif.woff2", "./denha-serif-italic.woff2"];
@@ -21,7 +21,9 @@ self.addEventListener("install", e => {
 self.addEventListener("activate", e => {
   e.waitUntil(
     caches.keys()
-      .then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k))))
+      // Solo las cachés de Denha: el origen (memochavmend-blip.github.io) lo comparten otras apps, como Cauce,
+      // y borrar las suyas las dejaba sin abrir sin conexión.
+      .then(ks => Promise.all(ks.filter(k => k.startsWith("denha-") && k !== VERSION).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

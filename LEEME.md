@@ -51,3 +51,15 @@ Agrégalo a la lista `pasos` de `es.json` (o de `en.json` o `pt.json`):
 - **Concreto y verificable:** al final del día la persona sabe si lo hizo.
 
 Revisa que el archivo sea JSON válido antes de subirlo (por ejemplo, en jsonlint.com). Si tiene un error, la app lo ignora y sigue con los pasos que trae.
+
+# Pruebas
+
+Las pruebas viven en `tests/` y corren solas en cada PR (GitHub Actions, «Pruebas»). Para correrlas a mano:
+
+```
+cd tests
+npm install
+npm test
+```
+
+`tests/arnes.js` monta `index.html` en jsdom con fecha, estado y red controlados: las cartas y los pasos se leen del repo con un retraso, como la red, o fallan con `red: false`. Cada archivo `vX.js` prueba lo de esa versión; una función nueva llega con su prueba.
