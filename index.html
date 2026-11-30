@@ -2232,7 +2232,7 @@ let IDENTIDAD_CRIST = [
 
 /* Hay afirmaciones de calma que asumen la noche («esta noche», «a esta hora», «dormir»). Salían en el
    ritual de la mañana. Solo van en el ritual de la noche o, fuera del ritual, de noche. */
-const AF_NOCHE_RX = /esta noche|a esta hora|dormir|duerm|tonight|at this hour|\bsleep|esta noite|nesta hora|\bdorm/i;
+const AF_NOCHE_RX = /esta noche|a esta hora|dormir|duerm|tonight|this (?:peaceful )?night|at this hour|\bsleep|esta noite|nesta hora|\bdorm/i;
 let _ritoId = null;
 function afDelMomento(l, ritoId){
   const deNoche = ritoId ? ritoId === "noche" : esNoche();
@@ -4597,7 +4597,11 @@ function cargarCartasRemotas(){
      primer pintado, solo con las 90 cartas de adentro, y se guardaba. Así la biblioteca de 1,010 cartas —y las
      de Adviento, Guadalupe o Navidad— no llegaba nunca. */
   const listo = ()=>{ if(cartasRemotas.lang !== lang || cartasRemotas.listo) return; cartasRemotas.listo = true; pintarCarta();
-    if(_abrirCartaPendiente){ const o = _abrirCartaPendiente; _abrirCartaPendiente = null; try{ abrirCarta(o); }catch(e){} } };
+    if(_abrirCartaPendiente){ const o = _abrirCartaPendiente; _abrirCartaPendiente = null;
+      const oc = id => { const el = document.getElementById(id); return !el || el.classList.contains("oculto"); };
+      const hj = document.getElementById("hojas");
+      // Si mientras tanto la persona ya hizo otra cosa, no se le pone la carta encima.
+      if(oc("sos") && oc("practica") && oc("cartaVista") && !(hj && hj.children.length)) try{ abrirCarta(o); }catch(e){} } };
   setTimeout(listo, 6000);
   const traer = (archivo, capa, guardarLocal, alTerminar)=>{
     try{
@@ -6037,18 +6041,20 @@ function vozManifestacion(m){ return _vozRitual ? vozForzada(m.x) : vozLinea(m.x
 
 function afirmacionesActivas(verTodo){
   const sel = (E.perfil.sub && E.perfil.sub.afirmaciones) || [], perm = verTodo ? {cristiano:1,universal:1,budista:1} : tradPermitidas();
-  const crist = !verTodo && (E.perfil && E.perfil.tono) === "cristiano";
+  const crist = (E.perfil && E.perfil.tono) === "cristiano";
   /* Ruta cristiana: la identidad ante Dios (oración en primera persona) va primero, y se dejan fuera las de
      «fe» genérica —«el camino se abre solo», «confío en algo más grande que yo»—, que son autoayuda, no fe. */
   const ident = crist ? IDENTIDAD_CRIST.map(x => ({ t:"identidad", x })) : [];
-  const AF = afDelMomento(AFIRMACIONES).filter(a => !(crist && a.t === "fe" && !esCristItem(a)));
-  const base = ident.concat((sel.length ? AF.filter(a=>sel.indexOf(a.t)>=0) : AF.slice()).filter(a=>perm[esCristItem(a)?"cristiano":"universal"]));
+  const AF = afDelMomento(AFIRMACIONES).filter(a => !(crist && !verTodo && a.t === "fe" && !esCristItem(a)));
+  const base = (sel.length ? AF.filter(a=>sel.indexOf(a.t)>=0) : AF.slice()).filter(a=>perm[esCristItem(a)?"cristiano":"universal"]);
   const bud = perm.budista ? AFIRMACIONES_BUD.slice() : [];
   const mios = (E.contenido.afirmaciones.usuario||[]).map(u=>({ t:"mio", x:(u.texto||u.x||"").trim() })).filter(u=>u.x);
+  const orden = l => l.sort((a,b)=>(fbPeso([b.t]) + (b.t==="mio"?1.4:0) + Math.random()*0.7) - (fbPeso([a.t]) + (a.t==="mio"?1.4:0) + Math.random()*0.7));
   let l = base.concat(bud).concat(mios).filter(a=>!fbOculto(a.x));
-  if(!l.length) l = AFIRMACIONES.concat(mios).filter(a=>!fbOculto(a.x));
-  if(!l.length) l = AFIRMACIONES.slice();
-  return l.sort((a,b)=>(fbPeso([b.t]) + (b.t==="mio"?1.4:0) + Math.random()*0.7) - (fbPeso([a.t]) + (a.t==="mio"?1.4:0) + Math.random()*0.7));
+  if(!l.length && !ident.length) l = AFIRMACIONES.concat(mios).filter(a=>!fbOculto(a.x));
+  if(!l.length && !ident.length) l = AFIRMACIONES.slice();
+  // La identidad ante Dios se revuelve entre sí, pero va antes que el resto
+  return orden(ident.filter(a=>!fbOculto(a.x))).concat(orden(l));
 }
 function manifestacionesActivas(verTodo){
   const sel = (E.perfil.sub && E.perfil.sub.manifestacion) || [], perm = verTodo ? {cristiano:1,universal:1,budista:1} : tradPermitidas();
@@ -7197,7 +7203,7 @@ function onbPantalla(tipo){
       const ok = $("#onbIdiomaOk"); if(ok) ok.addEventListener("click", ()=>{ if(elegido !== LANG) setIdioma(elegido); else { E.ajustes.idiomaElegido = true; guardar(); onbSig(); } });
     } };
   if(tipo === "tradicion") return {
-    html:'<h1 class="onb-t">¿Qué contenido buscas?</h1><p class="onb-p">Define de qué se nutre tu práctica. Puedes cambiarlo después.</p><div class="onb-opts" id="onbTrad">' + TRADICION.map(t=>'<button type="button" class="onb-opt onb-opt-desc'+(E.perfil.tradElegida && tradActual()===t[0]?" on":"")+'" data-trad="'+t[0]+'" aria-pressed="'+(E.perfil.tradElegida && tradActual()===t[0])+'"><span class="onb-opt-nom">'+esc(t[1])+'</span><span class="onb-opt-sub">'+esc(t[2])+'</span></button>').join("") + '</div>' + onbBtn("Continuar"),
+    html:'<h1 class="onb-t">¿Qué contenido buscas?</h1><p class="onb-p">Define de qué se nutre tu práctica. Puedes cambiarlo después.</p><div class="onb-opts" id="onbTrad">' + TRADICION.map(t=>'<button type="button" class="onb-opt onb-opt-desc'+(E.perfil.tradElegida && tradActual()===t[0]?" on":"")+'" data-trad="'+t[0]+'" aria-pressed="'+!!(E.perfil.tradElegida && tradActual()===t[0])+'"><span class="onb-opt-nom">'+esc(t[1])+'</span><span class="onb-opt-sub">'+esc(t[2])+'</span></button>').join("") + '</div>' + onbBtn("Continuar"),
     wire:()=>{ const nx0 = $("#onbNext"); if(nx0 && !E.perfil.tradElegida){ nx0.disabled = true; nx0.setAttribute("aria-disabled", "true"); }
       document.querySelectorAll("#onbTrad .onb-opt").forEach(b=>b.addEventListener("click", ()=>{ document.querySelectorAll("#onbTrad .onb-opt").forEach(x=>{ x.classList.remove("on"); x.setAttribute("aria-pressed", "false"); }); b.classList.add("on"); b.setAttribute("aria-pressed", "true"); E.perfil.tradElegida = true;
         const nx = $("#onbNext"); if(nx){ nx.disabled = false; nx.removeAttribute("aria-disabled"); } elegirTrad(b.dataset.trad); })); } };
@@ -7278,7 +7284,10 @@ function lineaSOS(el, txt){
   const m = String(txt || "").match(/^([\s\S]*?)<span class="ancla-ref">([\s\S]*?)<\/span>\s*$/);
   el.innerHTML = m ? esc(m[1]) + '<span class="ancla-ref">' + esc(m[2]) + '</span>' : esc(String(txt || "").replace(/<[^>]*>/g, ""));
 }
-let _sosHist = false, _sosIgnorarPop = false, _sosAntes = null;
+let _sosAntes = null;
+const sosEnHist = () => { try{ return !!(history.state && history.state.sos); }catch(e){ return false; } };
+// Si la página se recargó con «Ahora mismo» abierto, esa marca del historial ya no significa nada
+try{ if(sosEnHist()) history.replaceState(null, ""); }catch(e){}
 function sosPaso(n){ ["sosP0","sosP1","sosP2","sosP3"].forEach((id,i)=>{ const el = $("#"+id); if(el) el.classList.toggle("oculto", i !== n); }); }   // n=0 propósito, 1 intensidad, 2 respirar, 3 cierre
 function abrirSOS(){
   try{ marcarUso("ahora"); }catch(e){}
@@ -7297,7 +7306,7 @@ function abrirSOS(){
   $("#sos").classList.remove("oculto");
   const sh = $("#appShell"); if(sh) sh.setAttribute("inert", "");
   // Atrás en el teléfono cierra «Ahora mismo» en vez de sacar de la app
-  try{ if(!_sosHist){ history.pushState({ sos:1 }, ""); _sosHist = true; } }catch(e){}
+  try{ if(!sosEnHist()) history.pushState({ sos:1 }, ""); }catch(e){}
   setTimeout(()=>{ try{ const x = $("#sosX"); if(x) x.focus({ preventScroll:true }); }catch(e){} }, 60);
   document.body.classList.add("encendida");
   padBed = false;
@@ -7342,7 +7351,7 @@ function cerrarSOS(desdeAtras){
   if($("#sos").classList.contains("oculto")) return;
   $("#sos").classList.add("oculto");
   const sh = $("#appShell"); if(sh) sh.removeAttribute("inert");
-  if(_sosHist){ _sosHist = false; if(desdeAtras !== true){ _sosIgnorarPop = true; try{ history.back(); }catch(e){ _sosIgnorarPop = false; } } }
+  if(desdeAtras !== true && sosEnHist()){ try{ history.back(); }catch(e){} }
   try{ if(_sosAntes && _sosAntes.focus) _sosAntes.focus({ preventScroll:true }); }catch(e){}
   _sosAntes = null;
   document.body.classList.remove("encendida");
@@ -7708,10 +7717,16 @@ function fraseCalma(){ const l = calmaActivas(); return l[Math.floor(Math.random
   const mx = $("#m369Salir"); if(mx) mx.addEventListener("click", ()=>cerrar369(false));
   gestoSwipeCerrar($("#sos"), null, cerrarSOS);
   const sx = $("#sosX"); if(sx) sx.addEventListener("click", cerrarSOS);
-  document.addEventListener("keydown", e=>{ if(e.key === "Escape" && !$("#sos").classList.contains("oculto")) cerrarSOS(); });
+  const hojaEncima = () => { const h = $("#hojas"); return !!(h && h.children.length); };
+  document.addEventListener("keydown", e=>{
+    if(e.key !== "Escape" || $("#sos").classList.contains("oculto")) return;
+    if(hojaEncima()){ try{ cerrarHoja(); }catch(x){} return; }   // primero la hoja de ayuda, luego «Ahora mismo»
+    cerrarSOS();
+  });
   window.addEventListener("popstate", ()=>{
-    if(_sosIgnorarPop){ _sosIgnorarPop = false; return; }
-    if(_sosHist && !$("#sos").classList.contains("oculto")) cerrarSOS(true);
+    if($("#sos").classList.contains("oculto") || sosEnHist()) return;
+    if(hojaEncima()){ try{ cerrarHoja(); }catch(x){} try{ history.pushState({ sos:1 }, ""); }catch(x){} return; }
+    cerrarSOS(true);
   });
   gestoSwipeCerrar($("#repetir"), null, cerrarRepetir);
   gestoSwipeCerrar($("#m369"), null, ()=>cerrar369(false));
@@ -7741,8 +7756,8 @@ try{
   })).observe(document.documentElement, { subtree:true, childList:true, attributes:true, attributeFilter:["class"] });
 }catch(e){}
 // Los datos viven en este navegador: se pide que no los borre por espacio o por inactividad.
-function pedirPersistencia(){ try{ if(navigator.storage && navigator.storage.persist && navigator.storage.persisted)
-  navigator.storage.persisted().then(p => { if(!p) return navigator.storage.persist(); }).catch(()=>{}); }catch(e){} }
+function pedirPersistencia(){ try{ if(E.ajustes.persistPedida || !(navigator.storage && navigator.storage.persist && navigator.storage.persisted)) return;
+  navigator.storage.persisted().then(p => { E.ajustes.persistPedida = 1; guardar(); if(!p) return navigator.storage.persist(); }).catch(()=>{}); }catch(e){} }
 
 (async function(){
   nodos();
@@ -7753,6 +7768,21 @@ function pedirPersistencia(){ try{ if(navigator.storage && navigator.storage.per
   aplicarTema();
   aplicarIdioma();
   render();
+  // Una sola vez: los rituales de Mañana y Núcleo sembrados antes de la v9.3 pudieron guardar afirmaciones
+  // de noche («puedo dormir en paz»). Se quitan solo las del banco; lo que escribió la persona se queda.
+  if(!E.ajustes.migAfNoche){
+    try{
+      const banco = new Set();
+      [CONTENIDO.es, CONTENIDO.en, CONTENIDO.pt].forEach(C => ((C && C.AFIRMACIONES) || []).forEach(a => a && a.x && banco.add(a.x)));
+      AFIRMACIONES.forEach(a => a && a.x && banco.add(a.x));
+      Object.values(E.ritosIdioma || {}).forEach(R => ["manana","nucleo"].forEach(id => {
+        const rit = RITUALES[id]; if(!R || !R[id] || !rit) return;
+        rit.bloques.filter(b => b.slot === "afirmacion").forEach(b => { const arr = R[id][b.num];
+          if(Array.isArray(arr)) R[id][b.num] = arr.filter(x => !(banco.has(x) && AF_NOCHE_RX.test(x))); });
+      }));
+    }catch(e){}
+    E.ajustes.migAfNoche = 1; guardar();
+  }
   if(!E.perfil.hecho){ mostrarOnboarding(); } else pedirPersistencia();
   setInterval(()=>{ aplicarTema(); if(!$("#inicio").classList.contains("oculto")) render(); }, 60000);
 })();

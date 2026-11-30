@@ -81,7 +81,8 @@ const desdeBib = (w, id) => !w.eval("CARTAS.some(c => c.id === " + JSON.stringif
     ok(sos.classList.contains("oculto") && !d.getElementById("appShell").hasAttribute("inert"), "Escape cierra y devuelve el fondo");
     // Atrás del teléfono cierra «Ahora mismo» y no saca de la app
     w.eval("abrirSOS()"); await espera(30);
-    w.dispatchEvent(new w.PopStateEvent("popstate", { state: null }));
+    // Como el navegador: Atrás saca la entrada { sos:1 } y avisa con popstate
+    w.history.replaceState(null, ""); w.dispatchEvent(new w.PopStateEvent("popstate", { state: null }));
     await espera(30);
     ok(sos.classList.contains("oculto"), "Atrás cierra «Ahora mismo»");
     ok(errores.length === 0, "sin errores " + errores.slice(0, 2).join(" | "));
@@ -181,6 +182,66 @@ const desdeBib = (w, id) => !w.eval("CARTAS.some(c => c.id === " + JSON.stringif
     ok(d.getElementById("onbNext").disabled, "Continuar espera a que elijas");
     d.querySelector('#onbTrad [data-trad="espiritual"]').click();
     ok(!d.getElementById("onbNext").disabled && w.eval("E.perfil.tono") === "espiritual", "al elegir, se puede seguir");
+    w.close();
+  }
+
+  // ── Revisión independiente ──
+  // La carta pendiente (enlace ?carta=1 con red lenta) no se abre encima de «Ahora mismo»
+  {
+    const { w, d } = await montar({ fecha: [2026, 11, 4, 9, 0], estado: est({ idioma: "es" }, { tono: "espiritual" }), retraso: 800, espera: 200 });
+    w.eval("abrirCarta()"); w.eval("abrirSOS()"); await espera(1000);
+    ok(d.getElementById("cartaVista").classList.contains("oculto") && !d.getElementById("sos").classList.contains("oculto"), "la carta pendiente no tapa «Ahora mismo»");
+    w.eval("try{ cerrarSOS(); }catch(e){}"); w.close();
+  }
+  {
+    const { w } = await montar({ fecha: [2026, 11, 4, 9, 0], estado: est({ idioma: "es" }, { tono: "espiritual" }), retraso: 600, espera: 200 });
+    w.eval("abrirCarta()"); await espera(900);
+    ok(!w.document.getElementById("cartaVista").classList.contains("oculto"), "si no hay nada encima, la carta pendiente sí se abre");
+    w.close();
+  }
+  // Ampliar tradiciones suma y no quita la identidad; la identidad va primero
+  {
+    const { w } = await montar({ fecha: [2026, 11, 1, 9, 0], estado: est({ idioma: "es" }, { tono: "cristiano" }) });
+    const n0 = w.eval("afirmacionesActivas(false).filter(a => a.t === 'identidad').length"), n1 = w.eval("afirmacionesActivas(true).filter(a => a.t === 'identidad').length");
+    ok(n0 > 0 && n1 === n0, `«Ver también otras tradiciones» conserva las ${n0} de identidad (${n1})`);
+    let primeras = 0; for (let i = 0; i < 50; i++) if (w.eval("afirmacionesActivas()[0].t") === "identidad") primeras++;
+    ok(primeras === 50, `la identidad va primero (${primeras} de 50)`);
+    w.close();
+  }
+  // La noche en inglés tampoco sale de día
+  {
+    const { w } = await montar({ fecha: [2026, 11, 1, 8, 0], estado: est({ idioma: "en" }, { tono: "espiritual" }) });
+    ok(!w.eval("afirmacionesActivas().some(a => /peaceful night|sleep/.test(a.x))"), "en inglés, de día no salen afirmaciones de noche");
+    w.close();
+  }
+  // Los rituales ya guardados pierden las afirmaciones de noche del banco, pero no lo escrito por la persona
+  {
+    const num = "IV";
+    const st = est({ idioma: "es" }, { tono: "espiritual" }, { ritosV: 2, ritosIdioma: { es: { manana: { [num]: ["Estoy a salvo, y puedo dormir en paz.", "Mi frase: esta noche no, esta mañana."] } } } });
+    const { w } = await montar({ estado: st });
+    const l = w.eval(`(E.ritosIdioma.es.manana["${num}"] || []).join(" | ")`);
+    ok(!/puedo dormir en paz/.test(l) && /Mi frase/.test(l) && w.eval("E.ajustes.migAfNoche") === 1, "migración: se quita la del banco y se queda la propia: " + l);
+    w.close();
+  }
+  // Atrás y Escape en «Ahora mismo» con la hoja de ayuda encima: primero se cierra la hoja
+  {
+    const { w, d } = await montar({ estado: est({ idioma: "es" }, { tono: "espiritual" }) });
+    w.eval("abrirSOS()"); w.eval("hojaAyuda()"); await espera(40);
+    d.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape" })); await espera(30);
+    ok(!d.getElementById("hojas").children.length && !d.getElementById("sos").classList.contains("oculto"), "Escape cierra la hoja de ayuda y deja «Ahora mismo»");
+    d.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape" })); await espera(30);
+    ok(d.getElementById("sos").classList.contains("oculto"), "un segundo Escape cierra «Ahora mismo»");
+    // Cerrar con ✕ y reabrir enseguida: Atrás sigue funcionando
+    w.eval("abrirSOS()"); d.getElementById("sosX").click(); w.eval("abrirSOS()"); await espera(30);
+    w.history.replaceState(null, ""); w.dispatchEvent(new w.PopStateEvent("popstate", { state: null })); await espera(30);
+    ok(d.getElementById("sos").classList.contains("oculto") && !d.getElementById("appShell").hasAttribute("inert"), "cerrar y reabrir rápido no deja Atrás sin efecto");
+    w.close();
+  }
+  // aria-pressed con valor real en la pantalla de tradición
+  {
+    const { w, d } = await montar({ estado: null, espera: 600 });
+    w.eval(`E.ajustes.idiomaElegido = true; onbIdx = onbSeq.indexOf("tradicion"); onbRender();`);
+    ok([...d.querySelectorAll("#onbTrad .onb-opt")].every(b => b.getAttribute("aria-pressed") === "false"), "aria-pressed es «false», no «undefined»");
     w.close();
   }
 
